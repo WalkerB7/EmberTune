@@ -1,0 +1,13 @@
+{
+  "name": "embertune-gui",
+  "private": true,
+  "scripts": {
+    "build": "npm run vendor && tailwindcss -i ./src/input.css -o ./dist/output.css --minify",
+    "watch": "npm run vendor && tailwindcss -i ./src/input.css -o ./dist/output.css --watch",
+    "vendor": "node -e \"const fs=require('fs');fs.mkdirSync('dist',{recursive:true});fs.copyFileSync('node_modules/alpinejs/dist/cdn.min.js','dist/alpine.min.js')\""
+  },
+  "devDependencies": {
+    "alpinejs": "^3.14.1",
+    "tailwindcss": "^3.4.13"
+  }
+}

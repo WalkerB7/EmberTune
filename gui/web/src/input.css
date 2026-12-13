@@ -1,0 +1,278 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+[x-cloak] {
+  display: none !important;
+}
+
+@property --rise {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+@property --reveal {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@property --dry {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@layer base {
+  body {
+    @apply text-ink;
+    /* Render native controls (scrollbars, inputs) in dark mode. */
+    color-scheme: dark;
+    background-color: theme("colors.bg");
+    background-image: radial-gradient(
+      60% 60% at var(--mx, 50%) var(--my, 42%),
+      #3a0f14 0%,
+      #150a0c 68%,
+      #0a0506 100%
+    );
+    background-attachment: fixed;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply relative min-w-[90px] px-4 py-2 rounded-md font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+  }
+  .btn-accent {
+    @apply bg-accent text-white hover:bg-accent-deep;
+  }
+  .btn-ghost {
+    @apply bg-panel-2 text-ink;
+  }
+  .badge {
+    @apply text-xs text-accent border border-accent rounded px-1.5 py-0.5 shrink-0;
+  }
+
+  /* .btn-accent hover: two vertical gold bars sitting flush on the left/right
+     edges (never the top or bottom), rising from the bottom while hovered —
+     reads like a pair of level-meter bars. */
+  .btn-accent::before,
+  .btn-accent::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    width: 2px;
+    border-radius: 999px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.15s;
+    background: linear-gradient(
+      to top,
+      theme("colors.gold") 0%,
+      theme("colors.gold") var(--rise, 0%),
+      transparent var(--rise, 0%),
+      transparent 100%
+    );
+  }
+  .btn-accent::before {
+    left: 0;
+  }
+  .btn-accent::after {
+    right: 0;
+  }
+  .btn-accent:hover::before,
+  .btn-accent:hover::after {
+    opacity: 1;
+    animation: border-rise 1.8s ease-in-out infinite;
+  }
+
+  /* .btn-ghost border: a masked pseudo-element is the only outline. On hover
+     it fills red from the top center down both sides, holds, then fades back. */
+  .btn-ghost::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 2px;
+    pointer-events: none;
+    background: theme("colors.line");
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+  }
+  .btn-ghost:hover::after {
+    --lit: color-mix(in srgb, theme("colors.accent"), theme("colors.line") calc(var(--dry, 0) * 100%));
+    background: conic-gradient(
+      var(--lit) 0deg,
+      var(--lit) var(--reveal, 0deg),
+      theme("colors.line") var(--reveal, 0deg),
+      theme("colors.line") calc(360deg - var(--reveal, 0deg)),
+      var(--lit) calc(360deg - var(--reveal, 0deg)),
+      var(--lit) 360deg
+    );
+    animation: border-reveal 2.6s ease-in-out infinite;
+  }
+
+  .panel {
+    @apply bg-panel border border-line rounded-lg;
+  }
+  .input {
+    @apply bg-panel-2 border border-line rounded-md px-3 py-2 text-ink placeholder:text-ink-dim focus:outline-none focus:border-gold;
+  }
+  .gold-edge {
+    box-shadow: inset 3px 0 0 theme("colors.gold");
+  }
+
+  /* Progress bar: a track with either a sized fill (with a sweeping sheen)
+     or, when the duration is unknown, a sliding indeterminate bar */
+  .progress-track {
+    @apply h-2 bg-panel-2 rounded-full overflow-hidden;
+  }
+  .progress-fill {
+    @apply h-full transition-all;
+    position: relative;
+    overflow: hidden;
+    background: linear-gradient(90deg, theme("colors.accent-deep"), theme("colors.accent"));
+    border-radius: 999px;
+  }
+  .progress-fill::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -60%;
+    width: 60%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.4), transparent);
+    animation: progress-fill-sheen 1.6s ease-in-out infinite;
+  }
+
+  .progress-indeterminate {
+    position: relative;
+  }
+  .progress-indeterminate .bar {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 40%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, theme("colors.accent-deep"), theme("colors.accent"));
+    animation: progress-indeterminate-slide 1.2s ease-in-out infinite;
+  }
+
+  /* Ambient ember flare: an occasional pulsing musical note glow in the
+     background, filled with the fire palette gradient. Spawned/removed by app.js. */
+  .ember-flare {
+    position: fixed;
+    width: 32px;
+    height: 55px;
+    pointer-events: none;
+    z-index: 0;
+    filter: blur(3px) drop-shadow(0 0 18px rgba(195, 31, 46, 0.5));
+    animation: ember-flare-pulse 3.4s ease-in-out forwards;
+  }
+}
+
+@layer utilities {
+  .scroll-accent::-webkit-scrollbar {
+    width: 10px;
+  }
+  .scroll-accent::-webkit-scrollbar-track {
+    background: theme("colors.panel-2");
+    border-radius: 999px;
+  }
+  .scroll-accent::-webkit-scrollbar-thumb {
+    background: linear-gradient(theme("colors.accent-deep"), theme("colors.accent"));
+    border-radius: 999px;
+  }
+  .scroll-accent::-webkit-scrollbar-thumb:hover,
+  .scroll-accent::-webkit-scrollbar-thumb:active {
+    background: theme("colors.accent");
+    animation: scrollbar-pulse 1s ease-in-out infinite;
+  }
+}
+
+@keyframes scrollbar-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0px theme("colors.accent");
+  }
+  50% {
+    box-shadow: 0 0 6px 1px theme("colors.accent");
+  }
+}
+
+@keyframes progress-indeterminate-slide {
+  0% {
+    left: -40%;
+    width: 40%;
+  }
+  50% {
+    left: 30%;
+    width: 55%;
+  }
+  100% {
+    left: 100%;
+    width: 40%;
+  }
+}
+
+@keyframes progress-fill-sheen {
+  0% {
+    left: -60%;
+  }
+  100% {
+    left: 100%;
+  }
+}
+
+@keyframes border-rise {
+  0%,
+  100% {
+    --rise: 0%;
+  }
+  50% {
+    --rise: 100%;
+  }
+}
+
+@keyframes border-reveal {
+  0% {
+    --reveal: 0deg;
+    --dry: 0;
+  }
+  40% {
+    --reveal: 180deg;
+    --dry: 0;
+  }
+  55% {
+    --reveal: 180deg;
+    --dry: 0;
+  }
+  100% {
+    --reveal: 180deg;
+    --dry: 1;
+  }
+}
+
+@keyframes ember-flare-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  15% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  45% {
+    opacity: 0.35;
+  }
+  65% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.08);
+  }
+}

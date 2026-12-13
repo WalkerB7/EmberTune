@@ -1,0 +1,82 @@
+name: Release
+
+# Builds the installer for a version tag and publishes it as a GitHub Release
+# with EmberTune-Setup-X.Y.Z.exe attached; installed apps pick it up as an update.
+# Started by pushing a tag (packaging/release.ps1), by the weekly yt-dlp update
+# (update-ytdlp.yml) or manually for an existing tag.
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tag to build and publish, e.g. v1.2.0
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ env.TAG }}
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: gui/web/package-lock.json
+
+      # build.ps1 also runs the built app's self-test and fails the job if it fails.
+      - name: Build installer
+        shell: pwsh
+        run: ./packaging/build.ps1 -Installer -ExpectVersion $env:TAG -Repo $env:GITHUB_REPOSITORY -Python python -InstallDeps
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: build/installer/EmberTune-Setup-*.exe
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer
+          path: installer
+
+      - uses: softprops/action-gh-release@76df9a0d4636bcedaa4271df5a97749b18adabf5 # v3.0.6
+        with:
+          tag_name: ${{ env.TAG }}
+          name: EmberTune ${{ env.TAG }}
+          files: installer/EmberTune-Setup-*.exe
+          generate_release_notes: true
+          fail_on_unmatched_files: true

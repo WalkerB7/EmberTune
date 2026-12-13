@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EmberTune</title>
+  <link rel="icon" href="icon.ico" />
+  <link rel="stylesheet" href="dist/output.css" />
+</head>
+<body class="font-sans">
+  <div x-data="app()" x-init="init()" class="relative z-10 h-screen overflow-hidden flex flex-col max-w-3xl mx-auto p-6">
+
+    <!-- Back to the main menu (hidden on the menu-level screens) -->
+    <nav class="flex items-center justify-end mb-4 shrink-0" x-show="screen !== 'menu' && screen !== 'reformat_choice'">
+      <button type="button"
+              class="flex items-center gap-1.5 text-sm text-ink-dim hover:text-gold hover:border-gold transition-colors px-3 py-1.5 rounded-md border border-line bg-panel-2/60"
+              @click="goToMenu()">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="w-4 h-4">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5 12 4l9 7.5M5 10v9a1 1 0 0 0 1 1h4v-5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5h4a1 1 0 0 0 1-1v-9" />
+        </svg>
+        <span x-text="t('nav_menu')"></span>
+      </button>
+    </nav>
+
+    <!-- Main menu -->
+    <template x-if="screen === 'menu'">
+      <div class="flex-1 min-h-0 flex flex-col items-center justify-center">
+        <h1 class="text-3xl font-semibold text-ink mb-8">Ember<span class="text-accent">Tune</span></h1>
+        <div class="flex flex-col gap-3 w-64">
+          <button type="button" class="btn btn-accent" @click="screen = 'input'" x-text="t('menu_process')"></button>
+          <button type="button" class="btn btn-ghost" @click="screen = 'reformat_choice'" x-text="t('menu_reformat')"></button>
+          <button type="button" class="btn btn-ghost" @click="openConfig()" x-text="t('menu_config')"></button>
+          <button type="button" class="btn btn-ghost" @click="quit()" x-text="t('menu_quit')"></button>
+        </div>
+
+        <div x-show="update.available" x-cloak class="panel gold-edge mt-8 w-80 p-4 text-center">
+          <p class="text-sm text-ink">
+            <span x-text="t('update_available')"></span>
+            <span class="text-gold font-semibold" x-text="'v' + update.version"></span>
+          </p>
+          <template x-if="update.state === 'idle' || update.state === 'error'">
+            <div class="mt-3 flex justify-center gap-2">
+              <button type="button" class="btn btn-accent" @click="startUpdate()" x-text="t('update_install')"></button>
+              <button type="button" class="btn btn-ghost" @click="openReleasePage()" x-text="t('update_whats_new')"></button>
+            </div>
+          </template>
+          <template x-if="update.state === 'downloading'">
+            <div class="mt-3">
+              <p class="text-xs text-ink-dim mb-2" x-text="`${t('update_downloading')} ${update.progress} %`"></p>
+              <div class="progress-track"><div class="progress-fill" :style="`width: ${update.progress}%`"></div></div>
+            </div>
+          </template>
+          <p x-show="update.state === 'installing'" class="text-xs text-gold mt-3" x-text="t('update_installing')"></p>
+          <p x-show="update.error" class="text-xs text-accent mt-2" x-text="update.error"></p>
+        </div>
+
+        <footer class="mt-12 text-center text-xs text-ink-dim leading-relaxed">
+          <p>© 2026 WalkeBeast · EmberTune <span x-text="appVersion ? 'v' + appVersion : ''"></span></p>
+          <p x-text="t('footer_ai')"></p>
+        </footer>
+      </div>
+    </template>
+
+    <!-- Reformat: choose a folder or individual files -->
+    <template x-if="screen === 'reformat_choice'">
+      <div class="flex-1 min-h-0 flex flex-col items-center justify-center">
+        <h1 class="text-3xl font-semibold text-gold mb-8" x-text="t('menu_reformat')"></h1>
+        <div class="flex flex-col gap-3 w-64">
+          <button type="button" class="btn btn-accent" @click="startReformat('folder')" x-text="t('reformat_pick_folder')"></button>
+          <button type="button" class="btn btn-ghost" @click="startReformat('files')" x-text="t('reformat_pick_files')"></button>
+          <button type="button" class="btn btn-ghost" @click="screen = 'menu'" x-text="t('back')"></button>
+        </div>
+        <p x-show="error" x-text="error" class="text-accent text-sm mt-4"></p>
+      </div>
+    </template>
+
+    <!-- Configuration -->
+    <template x-if="screen === 'config'">
+      <div class="panel p-6 flex-1 min-h-0 flex flex-col">
+        <h2 class="text-lg text-gold font-medium mb-4 shrink-0" x-text="t('menu_config')"></h2>
+
+        <div class="flex-1 min-h-0 overflow-y-auto space-y-5 pr-1 scroll-accent">
+          <div class="relative" x-data="{ open: false }">
+            <label class="block text-sm text-ink-dim mb-2" x-text="t('config_language')"></label>
+            <button type="button" class="input w-full flex items-center justify-between" @click="open = !open">
+              <span x-text="TRANSLATIONS[lang].language_name"></span>
+              <svg class="w-4 h-4 text-ink-dim shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <div x-show="open" x-cloak @click.outside="open = false" class="absolute z-20 mt-1 w-full panel overflow-hidden">
+              <template x-for="language in languages" :key="language">
+                <button type="button" class="block w-full text-left px-3 py-2 hover:bg-panel-2"
+                        :class="lang === language ? 'text-gold' : 'text-ink'"
+                        @click="changeLanguage(language); open = false"
+                        x-text="TRANSLATIONS[language].language_name"></button>
+              </template>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm text-ink-dim mb-2" x-text="t('config_output_folder')"></label>
+            <div class="flex gap-2">
+              <input type="text" class="input flex-1" readonly :value="settings.output_folder" />
+              <button type="button" class="btn btn-ghost shrink-0" @click="pickOutputFolder()" x-text="t('config_pick')"></button>
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-sm text-ink-dim mb-2" x-text="t('config_naming_pattern')"></label>
+            <input type="text" class="input w-full" x-model="settings.naming_pattern" :placeholder="defaultPattern" />
+            <p class="text-xs text-ink-dim mt-1">
+              <span x-text="t('config_pattern_hint_prefix')"></span>
+              <template x-for="(word, index) in patternWordList" :key="word">
+                <span><strong class="font-semibold text-ink" x-text="word"></strong><span
+                  x-text="index < patternWordList.length - 1 ? ', ' : ' '"></span></span>
+              </template>
+              <span x-text="'(' + t('config_pattern_hint_suffix') + ')'"></span>
+            </p>
+          </div>
+
+          <div>
+            <label class="block text-sm text-ink-dim mb-2" x-text="t('config_updates')"></label>
+            <div class="flex items-center gap-3">
+              <span class="text-sm text-ink flex-1">
+                <span x-text="t('config_version')"></span>: <span class="text-gold" x-text="'v' + appVersion"></span>
+              </span>
+              <button type="button" class="btn btn-ghost shrink-0" @click="checkForUpdate(false)"
+                      :disabled="update.checking" x-text="t('update_check')"></button>
+            </div>
+            <p x-show="update.message" class="text-xs mt-1" :class="update.available ? 'text-gold' : 'text-ink-dim'"
+               x-text="update.message"></p>
+          </div>
+        </div>
+
+        <div class="flex justify-between items-center mt-4 shrink-0">
+          <span class="text-xs text-gold" :class="saved ? '' : 'invisible'" x-text="t('config_saved')"></span>
+          <button type="button" class="btn btn-accent" @click="saveSettings()" x-text="t('save')"></button>
+        </div>
+      </div>
+    </template>
+
+    <!-- YouTube link input (input, analyzing and playlist selection screens) -->
+    <header class="mb-4 shrink-0" x-show="['input', 'analyzing', 'select'].includes(screen)">
+      <div class="panel p-4">
+        <label class="block text-sm text-ink-dim mb-2" x-text="t('link_label')"></label>
+        <div class="flex gap-2">
+          <input type="text" class="input flex-1" placeholder="https://www.youtube.com/watch?v=..."
+                 x-model="url" @keydown.enter="url && analyze()" :disabled="screen === 'analyzing'" />
+          <button type="button" class="btn btn-accent shrink-0" @click="analyze()"
+                  :disabled="screen === 'analyzing' || !url" x-text="t('analyze')"></button>
+        </div>
+        <p x-show="error" x-text="error" class="text-accent text-sm mt-3"></p>
+      </div>
+    </header>
+
+    <template x-if="screen === 'analyzing'">
+      <div class="panel p-6 flex-1 min-h-0 flex flex-col items-center justify-center">
+        <h2 class="text-lg text-gold font-medium mb-4" x-text="t('analyzing_title')"></h2>
+        <div class="progress-track progress-indeterminate w-full"><div class="bar"></div></div>
+      </div>
+    </template>
+
+    <!-- Playlist selection -->
+    <template x-if="screen === 'select'">
+      <div class="panel p-6 flex-1 min-h-0 flex flex-col">
+        <div class="flex items-center justify-between mb-1 shrink-0">
+          <h2 class="text-lg text-gold font-medium" x-text="t('select_title')"></h2>
+          <div class="flex gap-2 text-sm">
+            <button type="button" class="text-ink-dim hover:text-gold" @click="selectAll(true)" x-text="t('select_all')"></button>
+            <span class="text-line">|</span>
+            <button type="button" class="text-ink-dim hover:text-gold" @click="selectAll(false)" x-text="t('deselect_all')"></button>
+            <span class="text-line">|</span>
+            <button type="button" class="text-ink-dim hover:text-gold" @click="removeUnselected()" x-text="t('remove_unselected')"></button>
+          </div>
+        </div>
+        <p class="text-sm text-ink-dim mb-4 shrink-0">
+          <span x-text="t('selected_count')"></span>: <span class="text-gold" x-text="selectedCount"></span>
+          <span x-text="t('of_total')"></span> <span x-text="entries.length"></span> <span x-text="t('total_suffix')"></span>
+        </p>
+        <div class="flex-1 min-h-0 overflow-y-auto space-y-1 pr-1 scroll-accent">
+          <template x-for="entry in entries" :key="entry.id">
+            <label class="flex items-center gap-3 px-2 py-2 rounded-md hover:bg-panel-2 cursor-pointer">
+              <input type="checkbox" x-model="entry.selected" class="accent-accent w-4 h-4 shrink-0" />
+              <span class="relative block w-24 h-14 shrink-0 rounded overflow-hidden bg-panel-2">
+                <img :src="entry.thumbnail" alt="" class="w-full h-full object-cover" />
+                <span x-show="entry.duration"
+                      class="absolute bottom-0.5 right-0.5 text-[10px] leading-none bg-black/80 text-ink px-1 py-0.5 rounded"
+                      x-text="entry.duration"></span>
+              </span>
+              <span class="text-ink line-clamp-2 min-w-0 flex-1" x-text="entry.title"></span>
+            </label>
+          </template>
+        </div>
+        <div class="flex justify-between mt-4 shrink-0">
+          <button type="button" class="btn btn-ghost" @click="reset()" x-text="t('back')"></button>
+          <button type="button" class="btn btn-accent" @click="startDownload()" :disabled="selectedCount === 0"
+                  x-text="t('download_selected')"></button>
+        </div>
+      </div>
+    </template>
+
+    <!-- Job progress: downloading + recognizing, or saving -->
+    <template x-if="screen === 'progress'">
+      <div class="panel p-6 flex-1 min-h-0 flex flex-col">
+        <h2 class="text-lg text-gold font-medium mb-3 shrink-0"
+            x-text="job.kind === 'saving' ? t('saving_title') : t('processing_title')"></h2>
+        <div class="progress-track mb-4 shrink-0"><div class="progress-fill" :style="`width: ${progressPercent}%`"></div></div>
+        <div class="space-y-1 flex-1 min-h-0 overflow-y-auto pr-1 scroll-accent">
+          <template x-for="entry in job.entries" :key="entry.id">
+            <div class="px-3 py-2 rounded-md gold-edge bg-panel-2/40">
+              <div class="flex items-center justify-between">
+                <span class="text-ink truncate" x-text="entry.title"></span>
+                <span class="text-sm shrink-0 ml-3" :class="statusClass(entry.status)" x-text="t(`status_${entry.status}`)"></span>
+              </div>
+              <p x-show="entry.detail" class="text-xs text-accent mt-1 break-words" x-text="entry.detail"></p>
+            </div>
+          </template>
+        </div>
+      </div>
+    </template>
+
+    <!-- Review and edit results -->
+    <template x-if="screen === 'review'">
+      <div class="panel p-6 flex-1 min-h-0 flex flex-col">
+        <h2 class="text-lg text-gold font-medium mb-4 shrink-0" x-text="t('review_title')"></h2>
+        <div class="space-y-3 flex-1 min-h-0 overflow-y-auto pr-1 scroll-accent">
+          <div x-show="job.error_code === 'youtube_changed'" class="panel gold-edge bg-panel-2 p-3 text-sm text-gold"
+               x-text="t('youtube_changed')"></div>
+          <div x-show="failedEntries.length" class="panel bg-panel-2 p-3">
+            <p class="text-sm text-accent mb-1" x-text="t('failed_summary')"></p>
+            <template x-for="entry in failedEntries" :key="entry.id">
+              <p class="text-xs text-ink-dim break-words"><span class="text-ink" x-text="entry.title"></span> – <span x-text="entry.detail"></span></p>
+            </template>
+          </div>
+          <p x-show="!reviewEntries.length" class="text-sm text-ink-dim" x-text="t('review_empty')"></p>
+          <template x-for="entry in reviewEntries" :key="entry.id">
+            <div class="panel bg-panel-2 p-3">
+              <div class="flex items-center gap-2 mb-2">
+                <span class="text-xs text-ink-dim truncate" x-text="entry.file"></span>
+                <span x-show="entry.status === 'not_recognized'" class="badge" x-text="t('not_recognized_badge')"></span>
+                <span x-show="entry.confidence === 'low'" class="badge" x-text="t('low_confidence_badge')"></span>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-xs text-ink-dim mb-1" x-text="t('field_artist')"></label>
+                  <input type="text" class="input w-full" x-model="entry.artist" />
+                </div>
+                <div>
+                  <label class="block text-xs text-ink-dim mb-1" x-text="t('field_title')"></label>
+                  <input type="text" class="input w-full" x-model="entry.title" />
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+        <div class="flex justify-end mt-4 shrink-0">
+          <button type="button" class="btn btn-accent" @click="reviewEntries.length ? startSaving() : reset()"
+                  x-text="reviewEntries.length ? t('save') : t('back')"></button>
+        </div>
+      </div>
+    </template>
+
+    <!-- Done -->
+    <template x-if="screen === 'done'">
+      <div class="panel p-6 flex-1 min-h-0 flex flex-col">
+        <h2 class="text-lg text-gold font-medium mb-4 shrink-0" x-text="t('done_title')"></h2>
+        <div class="space-y-1 flex-1 min-h-0 overflow-y-auto pr-1 scroll-accent">
+          <template x-for="entry in job.entries" :key="entry.id">
+            <div class="flex items-center justify-between gap-3 px-3 py-2 rounded-md bg-panel-2/40">
+              <span class="text-ink truncate" x-text="entry.file || entry.title"></span>
+              <span class="shrink-0" :class="statusClass(entry.status)"
+                    x-text="entry.status === 'saved' ? t('status_saved') : entry.detail"></span>
+            </div>
+          </template>
+        </div>
+        <div class="flex justify-end mt-4 shrink-0">
+          <button type="button" class="btn btn-ghost" @click="reset()"
+                  x-text="mode === 'reformat' ? t('done_next_reformat') : t('done_next_download')"></button>
+        </div>
+      </div>
+    </template>
+
+  </div>
+
+  <script src="src/i18n.js" defer></script>
+  <script src="src/app.js" defer></script>
+  <script src="dist/alpine.min.js" defer></script>
+</body>
+</html>

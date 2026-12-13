@@ -1,0 +1,82 @@
+name: Update yt-dlp
+
+# YouTube changes are fixed by new yt-dlp versions. Once a week this checks
+# PyPI; when there is a new yt-dlp it bumps the yt-dlp + yt-dlp-ejs pins and
+# the patch version, tags the commit and releases it - installed apps then
+# update themselves.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: update-ytdlp
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Bump yt-dlp, version and tag
+        id: bump
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          . ./packaging/common.ps1
+
+          # Latest yt-dlp and the yt-dlp-ejs version it was released with
+          $release = Invoke-RestMethod "https://pypi.org/pypi/yt-dlp/json"
+          $ytdlp = $release.info.version
+          $ejs = $release.info.requires_dist |
+            ForEach-Object { [regex]::Match($_, '^yt-dlp-ejs==([\d.]+); extra == "default"$') } |
+            Where-Object Success | ForEach-Object { $_.Groups[1].Value } | Select-Object -First 1
+          if ($ytdlp -notmatch '^[\d.]+$' -or -not $ejs) { throw "Unexpected PyPI data: yt-dlp '$ytdlp', yt-dlp-ejs '$ejs'" }
+
+          $requirements = Get-Content $RequirementsFile -Raw -Encoding UTF8
+          $current = [regex]::Match($requirements, '(?m)^yt-dlp\[default\]==(\S+)').Groups[1].Value
+          if (-not $current) { throw "No yt-dlp[default]== pin in requirements.txt" }
+          if ($current -eq $ytdlp) {
+            Write-Host "yt-dlp $current is the latest version - nothing to do."
+            return
+          }
+
+          # New pins must still resolve together with the rest of requirements.txt
+          $requirements = $requirements -replace '(?m)^yt-dlp\[default\]==\S+', "yt-dlp[default]==$ytdlp"
+          $requirements = $requirements -replace '(?m)^yt-dlp-ejs==\S+', "yt-dlp-ejs==$ejs"
+          Write-Utf8File $RequirementsFile $requirements
+          Invoke-Checked "python" @("-m", "pip", "install", "--dry-run", "--quiet", "--ignore-installed", "-r", $RequirementsFile)
+
+          $version = [version](Get-VersionField "__version__")
+          $next = "$($version.Major).$($version.Minor).$($version.Build + 1)"
+          Set-VersionField "__version__" $next
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          Invoke-Checked "git" @("commit", "--all", "--message", "Release $next (yt-dlp $ytdlp)")
+          Invoke-Checked "git" @("tag", "--annotate", "v$next", "--message", "EmberTune $next")
+          Invoke-Checked "git" @("push", "--atomic", "origin", "HEAD:main", "v$next")
+          Add-Content $env:GITHUB_OUTPUT "tag=v$next"
+
+  # A tag pushed with GITHUB_TOKEN doesn't trigger workflows, so call the release directly.
+  release:
+    needs: bump
+    if: needs.bump.outputs.tag != ''
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.bump.outputs.tag }}
